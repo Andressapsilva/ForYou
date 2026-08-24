@@ -28,8 +28,8 @@ function Decor({ kind, accent }: { kind: string; accent: string }) {
 }
 
 export function LetterPreview({ letter, className }: { letter: LetterState; className?: string }) {
-  const theme = LETTER_THEMES.find((t) => t.id === letter.themeId) ?? LETTER_THEMES[0];
-  const font = LETTER_FONTS.find((f) => f.id === letter.fontId) ?? LETTER_FONTS[0];
+  const theme = LETTER_THEMES.find((t) => t.id === letter.themeId) ?? LETTER_THEMES[0]!;
+  const font = LETTER_FONTS.find((f) => f.id === letter.fontId) ?? LETTER_FONTS[0]!;
   const [opened, setOpened] = useState(letter.animation === "none");
 
   useEffect(() => {
