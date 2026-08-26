@@ -27,14 +27,23 @@ function Decor({ kind, accent }: { kind: string; accent: string }) {
   );
 }
 
-export function LetterPreview({ letter, className }: { letter: LetterState; className?: string }) {
+export function LetterPreview({
+  letter,
+  className,
+  defaultOpen = false,
+}: {
+  letter: LetterState;
+  className?: string;
+  defaultOpen?: boolean;
+}) {
   const theme = LETTER_THEMES.find((t) => t.id === letter.themeId) ?? LETTER_THEMES[0]!;
   const font = LETTER_FONTS.find((f) => f.id === letter.fontId) ?? LETTER_FONTS[0]!;
-  const [opened, setOpened] = useState(letter.animation === "none");
+  const [opened, setOpened] = useState(defaultOpen || letter.animation === "none");
 
   useEffect(() => {
-    setOpened(letter.animation === "none");
-  }, [letter.animation]);
+    setOpened(defaultOpen || letter.animation === "none");
+  }, [letter.animation, defaultOpen]);
+
 
   const animClass =
     letter.animation === "envelope"
