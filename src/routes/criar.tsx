@@ -125,27 +125,63 @@ function CriarPage() {
 
           <div className="mt-8 grid gap-4 text-left sm:grid-cols-2">
             <div className="card-lift rounded-2xl border border-border bg-surface-2/60 p-5">
-              <Mail className="h-5 w-5 text-primary" />
-              <p className="mt-3 font-semibold">Enviar por e-mail</p>
+              <FileDown className="h-5 w-5 text-primary" />
+              <p className="mt-3 font-semibold">Baixar PDF</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                A carta chega na caixa de entrada com o envelope fechado.
+                Guarde sua carta, imprima ou envie quando quiser.
               </p>
               <Button
                 className="mt-4 w-full rounded-full"
-                onClick={() => toast("Demonstração: envio simulado ✉️")}
+                onClick={handleDownload}
+                disabled={preparing !== null}
               >
-                Enviar agora
+                {preparing === "download" ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparando sua cartinha...
+                    💌
+                  </>
+                ) : (
+                  "Baixar PDF"
+                )}
               </Button>
             </div>
             <div className="card-lift rounded-2xl border border-border bg-surface-2/60 p-5">
-              <Copy className="h-5 w-5 text-primary" />
-              <p className="mt-3 font-semibold">Compartilhar por link</p>
-              <p className="mt-1 truncate rounded-lg bg-card px-3 py-2 text-xs text-muted-foreground">
-                {shareLink}
+              <Share2 className="h-5 w-5 text-primary" />
+              <p className="mt-3 font-semibold">Compartilhar carta</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Envie sua carta pelo aplicativo que preferir.
               </p>
-              <Button variant="outline" className="mt-4 w-full rounded-full" onClick={copy}>
-                Copiar link
+              <Button
+                variant="outline"
+                className="mt-4 w-full rounded-full"
+                onClick={handleShare}
+                disabled={preparing !== null}
+              >
+                {preparing === "share" ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparando sua cartinha...
+                    💌
+                  </>
+                ) : (
+                  "Escolha onde compartilhar esse carinho"
+                )}
               </Button>
+            </div>
+          </div>
+
+          <div className="mt-6 rounded-2xl border border-dashed border-border bg-surface-2/40 p-5 text-left">
+            <div className="flex items-start gap-3">
+              <Mail className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+              <div>
+                <p className="text-sm font-semibold">Prefere enviar por e-mail?</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Abra seu aplicativo de e-mail com a mensagem pronta. Baixe o PDF antes e anexe-o
+                  manualmente — e-mails não aceitam anexos automáticos.
+                </p>
+                <Button variant="outline" size="sm" className="mt-3 rounded-full" asChild>
+                  <a href={buildLetterMailto(letter.to, letter.from)}>Preparar e-mail</a>
+                </Button>
+              </div>
             </div>
           </div>
 
