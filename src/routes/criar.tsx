@@ -1,7 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Copy, Mail, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, FileDown, Loader2, Mail, Share2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import {
+  buildLetterMailto,
+  downloadBlob,
+  LETTER_PDF_NAME,
+  shareLetterFile,
+} from "@/lib/deliver";
 import { AnimationSelector } from "@/components/animation-selector";
 import { LetterPreview } from "@/components/letter-preview";
 import { PhotoUploader } from "@/components/photo-uploader";
@@ -44,17 +50,63 @@ function CriarPage() {
   const [letter, setLetter] = useState<LetterState>({ ...DEFAULT_LETTER, message: "" });
   const [step, setStep] = useState(0);
   const [sent, setSent] = useState(false);
+  const [preparing, setPreparing] = useState<"download" | "share" | null>(null);
 
   const update = (patch: Partial<LetterState>) => setLetter((l) => ({ ...l, ...patch }));
 
-  const shareLink = useMemo(
-    () => `foryou.app/c/${(letter.to || "carta").toLowerCase().replace(/\s+/g, "-")}-a91f`,
-    [letter.to],
-  );
+  // O PDF é pré-gerado ao finalizar para preservar a ativação do navegador no compartilhamento.
+  const pdfCache = useRef<{ key: string; promise: Promise<Blob> } | null>(null);
+  const getPdf = () => {
+    const key = JSON.stringify(letter);
+    if (!pdfCache.current || pdfCache.current.key !== key) {
+      const snapshot = letter;
+      pdfCache.current = {
+        key,
+        promise: import("@/lib/pdf").then((m) => m.generateLetterPdf(snapshot)),
+      };
+    }
+    return pdfCache.current.promise;
+  };
 
-  const copy = () => {
-    navigator.clipboard?.writeText(`https://${shareLink}`).catch(() => {});
-    toast("Link copiado! 💌");
+  useEffect(() => {
+    if (sent) getPdf().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sent]);
+
+  const handleDownload = async () => {
+    if (preparing) return;
+    setPreparing("download");
+    try {
+      const blob = await getPdf();
+      downloadBlob(blob, LETTER_PDF_NAME);
+      toast("Sua carta está pronta para baixar! 💌");
+    } catch {
+      toast("Não foi possível gerar o PDF agora. Tente novamente.");
+    } finally {
+      setPreparing(null);
+    }
+  };
+
+  const handleShare = async () => {
+    if (preparing) return;
+    setPreparing("share");
+    try {
+      const blob = await getPdf();
+      const outcome = await shareLetterFile(
+        blob,
+        LETTER_PDF_NAME,
+        `Uma carta para ${letter.to.trim() || "você"}`,
+        "Escrevi uma carta para você com o ForYou 💌",
+      );
+      if (outcome === "unsupported" || outcome === "error") {
+        toast("Não foi possível compartilhar diretamente. Você ainda pode baixar sua carta.");
+      }
+      // "shared" e "cancelled" não exibem mensagem: só o usuário sabe o que aconteceu no app escolhido.
+    } catch {
+      toast("Não foi possível gerar o PDF agora. Tente novamente.");
+    } finally {
+      setPreparing(null);
+    }
   };
 
   if (sent) {
