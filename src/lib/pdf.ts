@@ -219,7 +219,7 @@ export async function generateLetterPdf(letter: LetterState): Promise<Blob> {
   y += 9;
 
   // Mensagem (com paginação por linha — textos longos nunca são cortados)
-  const messageFont = MESSAGE_FONTS[letter.fontId] ?? MESSAGE_FONTS.serif!;
+  const messageFont = MESSAGE_FONTS[letter.fontId] ?? MESSAGE_FONTS["serif"]!;
   doc.setFont(messageFont.family, "normal");
   doc.setFontSize(messageFont.size);
   doc.setTextColor(ink[0], ink[1], ink[2]);
