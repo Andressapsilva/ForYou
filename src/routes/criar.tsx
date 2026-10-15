@@ -1,7 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Copy, Mail, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, FileDown, Loader2, Mail, Share2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import {
+  buildLetterMailto,
+  downloadBlob,
+  LETTER_PDF_NAME,
+  shareLetterFile,
+} from "@/lib/deliver";
 import { AnimationSelector } from "@/components/animation-selector";
 import { LetterPreview } from "@/components/letter-preview";
 import { PhotoUploader } from "@/components/photo-uploader";
