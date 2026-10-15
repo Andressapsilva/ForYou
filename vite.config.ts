@@ -7,6 +7,11 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
+  vite: {
+    // O PDF é carregado sob demanda; sem pré-bundle o Vite descobre o jspdf tarde
+    // e recarrega a página inteira no dev, perdendo o estado da tela de entrega.
+    optimizeDeps: { include: ["jspdf"] },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

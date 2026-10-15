@@ -4,10 +4,21 @@ import { ArrowLeft, ArrowRight, FileDown, Loader2, Mail, Share2, Sparkles } from
 import { toast } from "sonner";
 import {
   buildLetterMailto,
+  buildLetterMailUrl,
   downloadBlob,
+  isMobileDevice,
   LETTER_PDF_NAME,
+  openInNewTab,
   shareLetterFile,
+  type MailProvider,
 } from "@/lib/deliver";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { AnimationSelector } from "@/components/animation-selector";
 import { LetterPreview } from "@/components/letter-preview";
 import { PhotoUploader } from "@/components/photo-uploader";
@@ -38,6 +49,8 @@ export const Route = createFileRoute("/criar")({
   component: CriarPage,
 });
 
+const DRAFT_KEY = "foryou:draft";
+
 const STEPS = [
   { id: "mensagem", label: "Mensagem" },
   { id: "fotos", label: "Fotos" },
@@ -51,8 +64,48 @@ function CriarPage() {
   const [step, setStep] = useState(0);
   const [sent, setSent] = useState(false);
   const [preparing, setPreparing] = useState<"download" | "share" | null>(null);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  useEffect(() => setMobile(isMobileDevice()), []);
 
   const update = (patch: Partial<LetterState>) => setLetter((l) => ({ ...l, ...patch }));
+
+  // Persiste o progresso na sessão para que um recarregamento da página não perca a carta.
+  const restored = useRef(false);
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(DRAFT_KEY);
+      if (raw) {
+        const draft = JSON.parse(raw) as { letter: LetterState; step: number; sent: boolean };
+        setLetter(draft.letter);
+        setStep(draft.step);
+        setSent(draft.sent);
+      }
+    } catch {
+      // rascunho inválido: ignora
+    }
+    restored.current = true;
+  }, []);
+  useEffect(() => {
+    if (!restored.current) return;
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ letter, step, sent }));
+    } catch {
+      // cota excedida (fotos grandes): segue sem persistir
+    }
+  }, [letter, step, sent]);
+
+  const handleNewLetter = () => {
+    pdfCache.current = null;
+    setLetter({ ...DEFAULT_LETTER, message: "" });
+    setStep(0);
+    setSent(false);
+    try {
+      sessionStorage.removeItem(DRAFT_KEY);
+    } catch {
+      // ignora
+    }
+  };
 
   // O PDF é pré-gerado ao finalizar para preservar a ativação do navegador no compartilhamento.
   const pdfCache = useRef<{ key: string; promise: Promise<Blob> } | null>(null);
@@ -72,6 +125,23 @@ function CriarPage() {
     if (sent) getPdf().catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sent]);
+
+  const handleEmail = (provider: MailProvider) => {
+    const url = buildLetterMailUrl(provider, letter.to, letter.from);
+    // A nova aba precisa ser aberta de forma síncrona no clique para não ser bloqueada como pop-up.
+    let opened = true;
+    if (provider === "mailto") window.location.href = url;
+    else opened = openInNewTab(url);
+    setEmailOpen(false);
+    handleDownload();
+    if (!opened) {
+      toast(
+        "Não foi possível abrir uma nova aba. Libere pop-ups para este site ou use \"Outro aplicativo\". Seu PDF foi baixado: anexe-o manualmente ao e-mail.",
+      );
+    } else {
+      toast("Baixamos o PDF. Lembre-se de anexá-lo manualmente ao e-mail. 💌");
+    }
+  };
 
   const handleDownload = async () => {
     if (preparing) return;
@@ -131,6 +201,7 @@ function CriarPage() {
                 Guarde sua carta, imprima ou envie quando quiser.
               </p>
               <Button
+                type="button"
                 className="mt-4 w-full rounded-full"
                 onClick={handleDownload}
                 disabled={preparing !== null}
@@ -152,6 +223,7 @@ function CriarPage() {
                 Envie sua carta pelo aplicativo que preferir.
               </p>
               <Button
+                type="button"
                 variant="outline"
                 className="mt-4 w-full rounded-full"
                 onClick={handleShare}
@@ -175,27 +247,81 @@ function CriarPage() {
               <div>
                 <p className="text-sm font-semibold">Prefere enviar por e-mail?</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Abra seu aplicativo de e-mail com a mensagem pronta. Baixe o PDF antes e anexe-o
-                  manualmente — e-mails não aceitam anexos automáticos.
+                  Abra seu e-mail com a mensagem pronta. Baixe o PDF e anexe-o manualmente — e-mails
+                  não aceitam anexos automáticos.
                 </p>
-                <Button variant="outline" size="sm" className="mt-3 rounded-full" asChild>
-                  <a href={buildLetterMailto(letter.to, letter.from)}>Preparar e-mail</a>
-                </Button>
+                {mobile ? (
+                  <Button variant="outline" size="sm" className="mt-3 rounded-full" asChild>
+                    <a href={buildLetterMailto(letter.to, letter.from)}>Preparar e-mail</a>
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-3 rounded-full"
+                    onClick={() => setEmailOpen(true)}
+                  >
+                    Enviar por e-mail
+                  </Button>
+                )}
               </div>
             </div>
           </div>
+
+          <Dialog open={emailOpen} onOpenChange={setEmailOpen}>
+            <DialogContent className="max-w-sm rounded-3xl">
+              <DialogHeader>
+                <DialogTitle>Enviar por e-mail</DialogTitle>
+                <DialogDescription>
+                  Vamos baixar o PDF da sua carta e abrir o e-mail com a mensagem pronta. Você
+                  precisará anexar o PDF manualmente — ele não é anexado automaticamente.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-2">
+                <Button type="button" className="rounded-full" onClick={() => handleEmail("gmail")}>
+                  Gmail
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() => handleEmail("outlook")}
+                >
+                  Outlook
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={() => handleEmail("mailto")}
+                >
+                  Outro aplicativo
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
 
           <div className="mt-10">
             <LetterPreview letter={letter} />
           </div>
 
-          <button
-            type="button"
-            onClick={() => setSent(false)}
-            className="mt-8 text-xs text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
-          >
-            Voltar e editar a carta
-          </button>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
+            <button
+              type="button"
+              onClick={() => setSent(false)}
+              className="text-xs text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
+            >
+              Voltar e editar a carta
+            </button>
+            <button
+              type="button"
+              onClick={handleNewLetter}
+              className="text-xs text-muted-foreground underline-offset-4 hover:text-primary hover:underline"
+            >
+              Criar nova carta
+            </button>
+          </div>
         </div>
       </div>
     );

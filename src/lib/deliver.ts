@@ -41,8 +41,11 @@ export async function shareLetterFile(
   }
 }
 
-/** mailto: não suporta anexos — o usuário precisa anexar o PDF manualmente. */
-export function buildLetterMailto(to: string, from: string): string {
+export type MailProvider = "gmail" | "outlook" | "mailto";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function buildLetterEmail(to: string, from: string) {
   const subject = "Uma carta para você 💌";
   const body = [
     `Olá${to.trim() ? `, ${to.trim()}` : ""}!`,
@@ -55,5 +58,41 @@ export function buildLetterMailto(to: string, from: string): string {
     "Com carinho,",
     from.trim() || "alguém especial",
   ].join("\n");
-  return `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  // O campo "para quem" costuma ser um nome; só vira destinatário se for um e-mail.
+  const recipient = EMAIL_RE.test(to.trim()) ? to.trim() : "";
+  return { subject, body, recipient };
+}
+
+/** Gmail/Outlook Web e mailto: não suportam anexos — o usuário precisa anexar o PDF manualmente. */
+export function buildLetterMailUrl(provider: MailProvider, to: string, from: string): string {
+  const { subject, body, recipient } = buildLetterEmail(to, from);
+  const s = encodeURIComponent(subject);
+  const b = encodeURIComponent(body);
+  const r = encodeURIComponent(recipient);
+  if (provider === "gmail") {
+    return `https://mail.google.com/mail/?view=cm&fs=1${recipient ? `&to=${r}` : ""}&su=${s}&body=${b}`;
+  }
+  if (provider === "outlook") {
+    return `https://outlook.live.com/mail/0/deeplink/compose?${recipient ? `to=${r}&` : ""}subject=${s}&body=${b}`;
+  }
+  return `mailto:${recipient}?subject=${s}&body=${b}`;
+}
+
+export function buildLetterMailto(to: string, from: string): string {
+  return buildLetterMailUrl("mailto", to, from);
+}
+
+/** Abre a URL em nova aba; retorna false se o navegador bloquear. */
+export function openInNewTab(url: string): boolean {
+  const win = window.open(url, "_blank");
+  if (!win) return false;
+  win.opener = null;
+  return true;
+}
+
+export function isMobileDevice(): boolean {
+  return (
+    /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent))
+  );
 }
