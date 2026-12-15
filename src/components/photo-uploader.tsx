@@ -5,6 +5,7 @@ import photoCafe from "@/assets/photo-cafe.jpg";
 import photoSunset from "@/assets/photo-sunset.jpg";
 import photoFlowers from "@/assets/photo-flowers.jpg";
 import type { Photo } from "@/lib/letter";
+import { MAX_PHOTOS_PER_LETTER } from "@/lib/letter-sharing";
 import { cn } from "@/lib/utils";
 
 const SAMPLES = [
@@ -23,22 +24,53 @@ export function PhotoUploader({
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
 
-  const addFiles = (files: FileList | null) => {
+  const addFiles = async (files: FileList | null) => {
     if (!files?.length) return;
-    Array.from(files)
-      .filter((f) => f.type.startsWith("image/"))
-      .slice(0, 4)
-      .forEach((file) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          onChange([
-            ...photos,
-            { id: crypto.randomUUID(), src: String(reader.result), caption: "" },
-          ]);
-        };
-        reader.readAsDataURL(file);
-      });
-    toast("Foto adicionada 📷");
+
+    const imageFiles = Array.from(files).filter((file) => file.type.startsWith("image/"));
+    if (imageFiles.length === 0) {
+      toast("Selecione arquivos de imagem para adicionar à carta.");
+      return;
+    }
+
+    const availableSlots = Math.max(0, MAX_PHOTOS_PER_LETTER - photos.length);
+    const filesToAdd = imageFiles.slice(0, availableSlots);
+
+    if (filesToAdd.length === 0) {
+      toast(`Você pode adicionar até ${MAX_PHOTOS_PER_LETTER} fotos por carta.`);
+      return;
+    }
+
+    try {
+      const newPhotos = await Promise.all(
+        filesToAdd.map(
+          (file) =>
+            new Promise<Photo>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => {
+                if (typeof reader.result !== "string") {
+                  reject(new Error("Não foi possível ler a foto."));
+                  return;
+                }
+                resolve({ id: crypto.randomUUID(), src: reader.result, caption: "" });
+              };
+              reader.onerror = () =>
+                reject(reader.error ?? new Error("Não foi possível ler a foto."));
+              reader.readAsDataURL(file);
+            }),
+        ),
+      );
+      onChange([...photos, ...newPhotos]);
+      toast(
+        `${newPhotos.length} foto${newPhotos.length === 1 ? "" : "s"} adicionada${newPhotos.length === 1 ? "" : "s"} 📷`,
+      );
+    } catch {
+      toast("Não foi possível carregar as fotos selecionadas. Tente novamente.");
+    }
+
+    if (imageFiles.length > filesToAdd.length) {
+      toast(`O limite é de ${MAX_PHOTOS_PER_LETTER} fotos por carta.`);
+    }
   };
 
   return (
@@ -52,28 +84,40 @@ export function PhotoUploader({
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          addFiles(e.dataTransfer.files);
+          void addFiles(e.dataTransfer.files);
         }}
-        onClick={() => inputRef.current?.click()}
+        onClick={() => {
+          if (photos.length < MAX_PHOTOS_PER_LETTER) inputRef.current?.click();
+        }}
         className={cn(
-          "cursor-pointer rounded-2xl border-2 border-dashed p-8 text-center transition-all duration-300",
+          "rounded-2xl border-2 border-dashed p-8 text-center transition-all duration-300",
+          photos.length < MAX_PHOTOS_PER_LETTER && "cursor-pointer",
           dragging
             ? "border-primary bg-blush/50 scale-[1.01]"
             : "border-border bg-surface-2/60 hover:border-primary/50",
+          photos.length >= MAX_PHOTOS_PER_LETTER && "cursor-not-allowed opacity-60",
         )}
       >
         <span className="mx-auto mb-3 grid h-11 w-11 place-items-center rounded-full bg-card text-primary shadow-soft">
           <ImagePlus className="h-5 w-5" />
         </span>
         <p className="text-sm font-medium">Arraste suas fotos aqui</p>
-        <p className="mt-1 text-xs text-muted-foreground">ou clique para escolher do dispositivo</p>
+        <p className="mt-1 text-xs text-muted-foreground">
+          {photos.length < MAX_PHOTOS_PER_LETTER
+            ? `ou clique para escolher do dispositivo · até ${MAX_PHOTOS_PER_LETTER} fotos`
+            : `Limite de ${MAX_PHOTOS_PER_LETTER} fotos atingido`}
+        </p>
         <input
           ref={inputRef}
           type="file"
           accept="image/*"
           multiple
           className="hidden"
-          onChange={(e) => addFiles(e.target.files)}
+          disabled={photos.length >= MAX_PHOTOS_PER_LETTER}
+          onChange={(e) => {
+            void addFiles(e.target.files);
+            e.currentTarget.value = "";
+          }}
         />
       </div>
 
@@ -84,13 +128,20 @@ export function PhotoUploader({
             <button
               key={s.src}
               type="button"
+              disabled={photos.length >= MAX_PHOTOS_PER_LETTER}
               onClick={() => {
+                if (photos.length >= MAX_PHOTOS_PER_LETTER) return;
                 onChange([...photos, { id: crypto.randomUUID(), src: s.src, caption: s.caption }]);
                 toast("Foto adicionada 📷");
               }}
-              className="group relative h-16 w-16 overflow-hidden rounded-xl border border-border shadow-soft transition-transform hover:-translate-y-0.5"
+              className="group relative h-16 w-16 overflow-hidden rounded-xl border border-border shadow-soft transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <img src={s.src} alt={s.caption} loading="lazy" className="h-full w-full object-cover" />
+              <img
+                src={s.src}
+                alt={s.caption}
+                loading="lazy"
+                className="h-full w-full object-cover"
+              />
             </button>
           ))}
         </div>
@@ -108,7 +159,9 @@ export function PhotoUploader({
                 value={photo.caption}
                 placeholder="Legenda da foto..."
                 onChange={(e) =>
-                  onChange(photos.map((p) => (p.id === photo.id ? { ...p, caption: e.target.value } : p)))
+                  onChange(
+                    photos.map((p) => (p.id === photo.id ? { ...p, caption: e.target.value } : p)),
+                  )
                 }
                 className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               />

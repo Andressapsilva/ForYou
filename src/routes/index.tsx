@@ -3,21 +3,22 @@ import { useState } from "react";
 import { LetterPreview } from "@/components/letter-preview";
 import { DEFAULT_LETTER, LETTER_THEMES, type LetterState } from "@/lib/letter";
 import { cn } from "@/lib/utils";
+import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site-metadata";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "ForYou — Cartas digitais que emocionam" },
+      { title: SITE_TITLE },
       {
         name: "description",
-        content:
-          "Crie cartas digitais personalizadas com fotos, temas, fontes e animações. Escreva, personalize e compartilhe por link ou e-mail.",
+        content: SITE_DESCRIPTION,
       },
-      { property: "og:title", content: "ForYou — Cartas digitais que emocionam" },
+      { property: "og:title", content: SITE_TITLE },
       {
         property: "og:description",
-        content: "Escreva, personalize e compartilhe uma carta inesquecível em minutos.",
+        content: SITE_DESCRIPTION,
       },
+      ...(SITE_URL ? [{ property: "og:url", content: SITE_URL }] : []),
     ],
   }),
   component: Index,
@@ -154,6 +155,13 @@ function Index() {
           </div>
 
           <div className="animate-rise" style={{ animationDelay: "120ms" }}>
+            <img
+              src="/branding/logo-primary-home.png"
+              alt="ForYou — cartas digitais feitas com carinho"
+              width={768}
+              height={512}
+              className="mx-auto mb-6 h-auto w-44 rounded-2xl shadow-soft sm:w-56"
+            />
             <LetterPreview letter={{ ...DEFAULT_LETTER, animation: "envelope" }} />
           </div>
         </div>

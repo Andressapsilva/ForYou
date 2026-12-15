@@ -15,7 +15,7 @@ import { ThemeProvider } from "../components/theme-provider";
 import { Navbar } from "../components/navbar";
 import { Footer } from "../components/footer";
 import { Toaster } from "../components/ui/sonner";
-
+import { SITE_DESCRIPTION, SITE_TITLE, SOCIAL_IMAGE } from "../lib/site-metadata";
 
 function NotFoundComponent() {
   return (
@@ -82,26 +82,37 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "ForYou — Cartas digitais personalizadas" },
+      { title: SITE_TITLE },
       {
         name: "description",
-        content:
-          "Crie cartas digitais com fotos, temas e animações e envie para quem você ama.",
+        content: SITE_DESCRIPTION,
       },
-      { property: "og:title", content: "ForYou — Cartas digitais personalizadas" },
+      { property: "og:title", content: SITE_TITLE },
       {
         property: "og:description",
-        content: "Escreva, personalize e compartilhe uma carta inesquecível.",
+        content: SITE_DESCRIPTION,
       },
       { property: "og:type", content: "website" },
+      { property: "og:image", content: SOCIAL_IMAGE },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: "ForYou — cartas digitais feitas com carinho" },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: SITE_TITLE },
+      { name: "twitter:description", content: SITE_DESCRIPTION },
+      { name: "twitter:image", content: SOCIAL_IMAGE },
+      { name: "theme-color", content: "#270632" },
     ],
     links: [
       {
         rel: "stylesheet",
         href: appCss,
       },
-      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/branding/favicon.ico", type: "image/x-icon" },
+      { rel: "icon", href: "/branding/favicon-16x16.png", type: "image/png", sizes: "16x16" },
+      { rel: "icon", href: "/branding/favicon-32x32.png", type: "image/png", sizes: "32x32" },
+      { rel: "apple-touch-icon", href: "/branding/apple-touch-icon.png", sizes: "180x180" },
+      { rel: "manifest", href: "/branding/site.webmanifest" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -149,4 +160,3 @@ function RootComponent() {
     </QueryClientProvider>
   );
 }
-

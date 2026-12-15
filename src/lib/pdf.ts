@@ -20,11 +20,7 @@ type Rgb = [number, number, number];
 
 function hexToRgb(hex: string): Rgb {
   const h = hex.replace("#", "");
-  return [
-    parseInt(h.slice(0, 2), 16),
-    parseInt(h.slice(2, 4), 16),
-    parseInt(h.slice(4, 6), 16),
-  ];
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 
 function mix(a: Rgb, b: Rgb, t: number): Rgb {
@@ -227,9 +223,7 @@ export async function generateLetterPdf(letter: LetterState): Promise<Blob> {
   const message = stripEmoji(letter.message.trim()) || "…";
   const paragraphs = message.split("\n");
   paragraphs.forEach((paragraph, index) => {
-    const lines = paragraph.trim()
-      ? (doc.splitTextToSize(paragraph, CONTENT_W) as string[])
-      : [""];
+    const lines = paragraph.trim() ? (doc.splitTextToSize(paragraph, CONTENT_W) as string[]) : [""];
     for (const line of lines) {
       ensureSpace(lineHeight);
       if (line) doc.text(line, textX, y, alignOpt);
@@ -239,14 +233,15 @@ export async function generateLetterPdf(letter: LetterState): Promise<Blob> {
   });
 
   // Fotos estilo polaroide
-  const photos = (
-    await Promise.all(
-      letter.photos.map(async (photo) => ({
-        caption: stripEmoji(photo.caption.trim()),
-        dataUrl: await toSquareJpeg(photo.src),
-      })),
-    )
-  ).filter((photo) => photo.dataUrl !== null);
+  const photos = await Promise.all(
+    letter.photos.map(async (photo) => ({
+      caption: stripEmoji(photo.caption.trim()),
+      dataUrl: await toSquareJpeg(photo.src),
+    })),
+  );
+  if (photos.some((photo) => photo.dataUrl === null)) {
+    throw new Error("Não foi possível carregar todas as fotografias para o PDF.");
+  }
 
   if (photos.length > 0) {
     y += 4;
@@ -258,9 +253,11 @@ export async function generateLetterPdf(letter: LetterState): Promise<Blob> {
     const captionLines = photos.map((photo) => {
       doc.setFont("Caveat", "normal");
       doc.setFontSize(11);
-      return (doc.splitTextToSize(photo.caption, cellW - 5) as string[]).slice(0, 2);
+      return doc.splitTextToSize(photo.caption, cellW - 5) as string[];
     });
-    const maxCaptionH = Math.max(...captionLines.map((lines) => lines.length), 1) * 4.6;
+    const linesInFrame = 2;
+    const maxCaptionH =
+      Math.max(...captionLines.map((lines) => Math.min(lines.length, linesInFrame)), 1) * 4.6;
     const cellH = imgSize + framePad * 2 + 3 + maxCaptionH;
 
     for (let i = 0; i < photos.length; i += cols) {
@@ -277,7 +274,7 @@ export async function generateLetterPdf(letter: LetterState): Promise<Blob> {
         doc.setFont("Caveat", "normal");
         doc.setFontSize(11);
         doc.setTextColor(61, 48, 53);
-        const lines = captionLines[i + j] ?? [];
+        const lines = (captionLines[i + j] ?? []).slice(0, linesInFrame);
         lines.forEach((line, lineIndex) => {
           doc.text(line, x + cellW / 2, y + framePad + imgSize + 5.5 + lineIndex * 4.6, {
             align: "center",
@@ -286,6 +283,25 @@ export async function generateLetterPdf(letter: LetterState): Promise<Blob> {
       });
       y += cellH + gap;
     }
+
+    captionLines.forEach((lines, index) => {
+      const remaining = lines.slice(linesInFrame);
+      if (remaining.length === 0) return;
+      ensureSpace(10);
+      doc.setFont("Manrope", "normal");
+      doc.setFontSize(9);
+      doc.setTextColor(ink[0], ink[1], ink[2]);
+      doc.text(`Legenda da foto ${index + 1} (continuação):`, MARGIN, y);
+      y += 6;
+      doc.setFont("Caveat", "normal");
+      doc.setFontSize(11);
+      remaining.forEach((line) => {
+        ensureSpace(5);
+        doc.text(line, MARGIN, y);
+        y += 4.6;
+      });
+      y += 3;
+    });
   }
 
   // Assinatura

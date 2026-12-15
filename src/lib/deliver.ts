@@ -45,15 +45,15 @@ export type MailProvider = "gmail" | "outlook" | "mailto";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function buildLetterEmail(to: string, from: string) {
+function buildLetterEmail(to: string, from: string, letterUrl: string) {
   const subject = "Uma carta para você 💌";
   const body = [
     `Olá${to.trim() ? `, ${to.trim()}` : ""}!`,
     "",
     "Escrevi uma carta digital para você com o ForYou.",
     "",
-    "Para ler, baixe o PDF da carta no ForYou e anexe-o a este e-mail antes de enviar.",
-    "(E-mails não aceitam anexos automáticos, então o anexo é manual.)",
+    "Abra sua carta aqui:",
+    letterUrl,
     "",
     "Com carinho,",
     from.trim() || "alguém especial",
@@ -64,8 +64,13 @@ function buildLetterEmail(to: string, from: string) {
 }
 
 /** Gmail/Outlook Web e mailto: não suportam anexos — o usuário precisa anexar o PDF manualmente. */
-export function buildLetterMailUrl(provider: MailProvider, to: string, from: string): string {
-  const { subject, body, recipient } = buildLetterEmail(to, from);
+export function buildLetterMailUrl(
+  provider: MailProvider,
+  to: string,
+  from: string,
+  letterUrl: string,
+): string {
+  const { subject, body, recipient } = buildLetterEmail(to, from, letterUrl);
   const s = encodeURIComponent(subject);
   const b = encodeURIComponent(body);
   const r = encodeURIComponent(recipient);
@@ -76,10 +81,6 @@ export function buildLetterMailUrl(provider: MailProvider, to: string, from: str
     return `https://outlook.live.com/mail/0/deeplink/compose?${recipient ? `to=${r}&` : ""}subject=${s}&body=${b}`;
   }
   return `mailto:${recipient}?subject=${s}&body=${b}`;
-}
-
-export function buildLetterMailto(to: string, from: string): string {
-  return buildLetterMailUrl("mailto", to, from);
 }
 
 /** Abre a URL em nova aba; retorna false se o navegador bloquear. */

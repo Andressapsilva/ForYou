@@ -1,5 +1,13 @@
 # ForYou Letters
 
+## Identidade e compartilhamento social
+
+Os arquivos originais das logos estão em `public/branding/`, junto de versões otimizadas e ícones
+derivados. Para publicação, defina `VITE_SITE_URL` no ambiente de build com a URL pública absoluta
+do site (por exemplo, `https://seu-dominio`). Isso fornece URLs absolutas para a imagem social e o
+metadado `og:url`; sem essa configuração, a imagem usa um caminho relativo, que alguns serviços de
+compartilhamento podem não interpretar.
+
 Crie uma aplicação web chamada "ForYou", uma plataforma para criação de cartas digitais personalizadas.
 
 IMPORTANTE:
@@ -21,6 +29,9 @@ IMPORTANTE:
 - A aplicação deve estar preparada visualmente para receber essas funcionalidades futuramente.
 
 - Priorize qualidade visual, responsividade, microinterações e uma experiência emocional.
+
+O compartilhamento local de cartas, incluindo limites de fotografias e tamanho da URL, está
+especificado em [docs/compartilhamento-cartas-1.0.md](./docs/compartilhamento-cartas-1.0.md).
 
 ==================================================
 

@@ -1,12 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, FileDown, Loader2, Mail, Share2, Sparkles } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  FileDown,
+  Link2,
+  Loader2,
+  Mail,
+  Share2,
+  Sparkles,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
-  buildLetterMailto,
   buildLetterMailUrl,
   downloadBlob,
-  isMobileDevice,
   LETTER_PDF_NAME,
   openInNewTab,
   shareLetterFile,
@@ -28,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { DEFAULT_LETTER, EMOJI_PALETTE, type LetterState } from "@/lib/letter";
+import { prepareInteractiveShareLink, type ShareLinkResult } from "@/lib/letter-sharing";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/criar")({
@@ -63,12 +71,32 @@ function CriarPage() {
   const [letter, setLetter] = useState<LetterState>({ ...DEFAULT_LETTER, message: "" });
   const [step, setStep] = useState(0);
   const [sent, setSent] = useState(false);
-  const [preparing, setPreparing] = useState<"download" | "share" | null>(null);
+  const [preparing, setPreparing] = useState<"download" | "share" | "link" | null>(null);
+  const [linkResult, setLinkResult] = useState<ShareLinkResult | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
-  const [mobile, setMobile] = useState(false);
-  useEffect(() => setMobile(isMobileDevice()), []);
 
   const update = (patch: Partial<LetterState>) => setLetter((l) => ({ ...l, ...patch }));
+
+  useEffect(() => {
+    if (!sent) {
+      setLinkResult(null);
+      return;
+    }
+
+    let cancelled = false;
+    setLinkResult(null);
+    prepareInteractiveShareLink(letter, window.location.origin)
+      .then((result) => {
+        if (!cancelled) setLinkResult(result);
+      })
+      .catch(() => {
+        if (!cancelled) setLinkResult({ ok: false, reason: "error" });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [letter, sent]);
 
   // Persiste o progresso na sessão para que um recarregamento da página não perca a carta.
   const restored = useRef(false);
@@ -127,19 +155,17 @@ function CriarPage() {
   }, [sent]);
 
   const handleEmail = (provider: MailProvider) => {
-    const url = buildLetterMailUrl(provider, letter.to, letter.from);
+    if (!linkResult?.ok) return;
+    const url = buildLetterMailUrl(provider, letter.to, letter.from, linkResult.url);
     // A nova aba precisa ser aberta de forma síncrona no clique para não ser bloqueada como pop-up.
     let opened = true;
     if (provider === "mailto") window.location.href = url;
     else opened = openInNewTab(url);
     setEmailOpen(false);
-    handleDownload();
     if (!opened) {
-      toast(
-        "Não foi possível abrir uma nova aba. Libere pop-ups para este site ou use \"Outro aplicativo\". Seu PDF foi baixado: anexe-o manualmente ao e-mail.",
-      );
+      toast('Não foi possível abrir o e-mail. Libere pop-ups ou use "Outro aplicativo".');
     } else {
-      toast("Baixamos o PDF. Lembre-se de anexá-lo manualmente ao e-mail. 💌");
+      toast("Conclua o envio no seu aplicativo de e-mail.");
     }
   };
 
@@ -150,8 +176,8 @@ function CriarPage() {
       const blob = await getPdf();
       downloadBlob(blob, LETTER_PDF_NAME);
       toast("Sua carta está pronta para baixar! 💌");
-    } catch {
-      toast("Não foi possível gerar o PDF agora. Tente novamente.");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Não foi possível gerar o PDF agora.");
     } finally {
       setPreparing(null);
     }
@@ -172,10 +198,46 @@ function CriarPage() {
         toast("Não foi possível compartilhar diretamente. Você ainda pode baixar sua carta.");
       }
       // "shared" e "cancelled" não exibem mensagem: só o usuário sabe o que aconteceu no app escolhido.
-    } catch {
-      toast("Não foi possível gerar o PDF agora. Tente novamente.");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Não foi possível gerar o PDF agora.");
     } finally {
       setPreparing(null);
+    }
+  };
+
+  const handleShareLink = async () => {
+    if (!linkResult?.ok || preparing) return;
+    setPreparing("link");
+    try {
+      if (typeof navigator.share === "function") {
+        try {
+          await navigator.share({
+            title: `Uma carta para ${letter.to.trim() || "você"}`,
+            text: "Escrevi uma carta digital para você no ForYou 💌",
+            url: linkResult.url,
+          });
+          return;
+        } catch (error) {
+          if (error instanceof DOMException && error.name === "AbortError") return;
+        }
+      }
+
+      await navigator.clipboard.writeText(linkResult.url);
+      toast("Link copiado! Agora é só enviar para quem você ama 💌");
+    } catch {
+      toast("Não foi possível copiar o link. Tente novamente ou baixe o PDF.");
+    } finally {
+      setPreparing(null);
+    }
+  };
+
+  const handleCopyLink = async () => {
+    if (!linkResult?.ok || preparing) return;
+    try {
+      await navigator.clipboard.writeText(linkResult.url);
+      toast("Link copiado! Agora é só compartilhá-lo 💌");
+    } catch {
+      toast("Não foi possível copiar o link. Verifique a permissão da área de transferência.");
     }
   };
 
@@ -193,6 +255,80 @@ function CriarPage() {
             Escolha como quer entregar esse carinho para {letter.to || "alguém especial"}.
           </p>
 
+          <div className="mt-6 rounded-2xl border border-border bg-surface-2/40 p-5 text-left">
+            <div className="flex items-start gap-3">
+              <Link2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">Link interativo</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  A pessoa poderá abrir o envelope e ver a carta com seus emojis e animações.
+                </p>
+                <Button
+                  type="button"
+                  className="mt-4 w-full rounded-full"
+                  onClick={handleShareLink}
+                  disabled={!linkResult?.ok || preparing !== null}
+                >
+                  {preparing === "link" ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Compartilhando link...
+                    </>
+                  ) : linkResult === null ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparando o link...
+                    </>
+                  ) : (
+                    "Compartilhar link da carta"
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="mt-2 w-full rounded-full"
+                  onClick={handleCopyLink}
+                  disabled={!linkResult?.ok || preparing !== null}
+                >
+                  Copiar link
+                </Button>
+                {linkResult?.ok && !linkResult.omittedReason && (
+                  <p className="mt-3 text-xs text-muted-foreground" role="status">
+                    {linkResult.photosIncluded
+                      ? "Suas fotografias foram incluídas no link."
+                      : "Seu link está pronto para compartilhar!"}
+                  </p>
+                )}
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Qualquer pessoa com o link poderá visualizar a carta.
+                </p>
+                {linkResult?.ok && linkResult.omittedReason && (
+                  <p className="mt-3 text-xs text-amber-800 dark:text-amber-300" role="status">
+                    As fotografias estarão disponíveis somente no PDF: não foi possível incluí-las
+                    no link dentro dos limites. As originais foram mantidas para o PDF.
+                  </p>
+                )}
+                {linkResult && !linkResult.ok && linkResult.reason === "url-limit" && (
+                  <>
+                    {linkResult.photosOmitted && (
+                      <p className="mt-3 text-xs text-amber-800 dark:text-amber-300" role="status">
+                        As fotografias estarão disponíveis somente no PDF. As originais foram
+                        mantidas.
+                      </p>
+                    )}
+                    <p className="mt-3 text-xs text-destructive" role="alert">
+                      Esta carta excede o limite de tamanho do link. Reduza o texto ou as legendas
+                      para compartilhar; você ainda pode baixar o PDF.
+                    </p>
+                  </>
+                )}
+                {linkResult && !linkResult.ok && linkResult.reason === "error" && (
+                  <p className="mt-3 text-xs text-destructive" role="alert">
+                    Não foi possível preparar o link. Tente novamente ou baixe o PDF.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div className="mt-8 grid gap-4 text-left sm:grid-cols-2">
             <div className="card-lift rounded-2xl border border-border bg-surface-2/60 p-5">
               <FileDown className="h-5 w-5 text-primary" />
@@ -208,8 +344,7 @@ function CriarPage() {
               >
                 {preparing === "download" ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparando sua cartinha...
-                    💌
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparando sua cartinha... 💌
                   </>
                 ) : (
                   "Baixar PDF"
@@ -218,9 +353,9 @@ function CriarPage() {
             </div>
             <div className="card-lift rounded-2xl border border-border bg-surface-2/60 p-5">
               <Share2 className="h-5 w-5 text-primary" />
-              <p className="mt-3 font-semibold">Compartilhar carta</p>
+              <p className="mt-3 font-semibold">Compartilhar PDF</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Envie sua carta pelo aplicativo que preferir.
+                Envie o arquivo com as fotografias adicionadas ao editor.
               </p>
               <Button
                 type="button"
@@ -231,11 +366,10 @@ function CriarPage() {
               >
                 {preparing === "share" ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparando sua cartinha...
-                    💌
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparando sua cartinha... 💌
                   </>
                 ) : (
-                  "Escolha onde compartilhar esse carinho"
+                  "Compartilhar PDF"
                 )}
               </Button>
             </div>
@@ -247,24 +381,19 @@ function CriarPage() {
               <div>
                 <p className="text-sm font-semibold">Prefere enviar por e-mail?</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Abra seu e-mail com a mensagem pronta. Baixe o PDF e anexe-o manualmente — e-mails
-                  não aceitam anexos automáticos.
+                  Abra seu aplicativo com o link da carta na mensagem e conclua o envio. Se quiser
+                  enviar o PDF, baixe-o e anexe-o manualmente.
                 </p>
-                {mobile ? (
-                  <Button variant="outline" size="sm" className="mt-3 rounded-full" asChild>
-                    <a href={buildLetterMailto(letter.to, letter.from)}>Preparar e-mail</a>
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="mt-3 rounded-full"
-                    onClick={() => setEmailOpen(true)}
-                  >
-                    Enviar por e-mail
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="mt-3 rounded-full"
+                  onClick={() => setEmailOpen(true)}
+                  disabled={!linkResult?.ok}
+                >
+                  Enviar por e-mail
+                </Button>
               </div>
             </div>
           </div>
@@ -274,8 +403,8 @@ function CriarPage() {
               <DialogHeader>
                 <DialogTitle>Enviar por e-mail</DialogTitle>
                 <DialogDescription>
-                  Vamos baixar o PDF da sua carta e abrir o e-mail com a mensagem pronta. Você
-                  precisará anexar o PDF manualmente — ele não é anexado automaticamente.
+                  A mensagem incluirá o link. Conclua o envio no seu aplicativo. Para enviar o PDF,
+                  baixe-o e anexe-o manualmente.
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-2">
@@ -332,9 +461,7 @@ function CriarPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-serif text-2xl font-semibold sm:text-3xl">Criar sua carta</h1>
-          <p className="text-sm text-muted-foreground">
-            Tudo aparece no preview em tempo real.
-          </p>
+          <p className="text-sm text-muted-foreground">Tudo aparece no preview em tempo real.</p>
         </div>
         <Link
           to="/"
