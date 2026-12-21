@@ -8,6 +8,15 @@ do site (por exemplo, `https://seu-dominio`). Isso fornece URLs absolutas para a
 metadado `og:url`; sem essa configuração, a imagem usa um caminho relativo, que alguns serviços de
 compartilhamento podem não interpretar.
 
+## Feedback e apoio
+
+Copie `.env.example` para `.env.local` e configure `VITE_WEB3FORMS_ACCESS_KEY` com a access key
+criada no painel do [Web3Forms](https://web3forms.com/). Essa chave é destinada ao uso no navegador
+e ficará visível no bundle publicado; não use aqui senhas ou credenciais privadas.
+O e-mail opcional do feedback é enviado somente como `replyto`; quando vazio, esse campo é omitido.
+`VITE_SUPPORT_URL` aceita um endereço absoluto `https://` ou `http://`. Enquanto estiver vazio ou
+inválido, a mensagem de apoio continua visível, mas nenhum botão de contribuição é exibido.
+
 Crie uma aplicação web chamada "ForYou", uma plataforma para criação de cartas digitais personalizadas.
 
 IMPORTANTE:
@@ -22,7 +31,7 @@ IMPORTANTE:
 
 - NÃO implementar pagamentos reais.
 
-- NÃO criar integrações externas.
+- A integração externa desta versão é limitada ao envio de feedback pelo Web3Forms.
 
 - Utilize dados mockados e estado local apenas para demonstrar o funcionamento.
 
@@ -341,11 +350,11 @@ Exemplo:
 
 De:
 
-Andressa
+Com carinho
 
 Para:
 
-Jhonatan
+Alguém especial
 
 Na etapa "Mensagem":
 
@@ -409,11 +418,7 @@ Corações
 
 Estrelas
 
-Algumas opções podem aparecer visualmente como:
-
-"Premium ✨"
-
-Mesmo sem implementar pagamento real.
+Todas as opções de animação estão disponíveis gratuitamente.
 
 ==================================================
 
@@ -445,9 +450,9 @@ Essa animação pode ser apenas demonstrativa.
 
 A carta deve conter:
 
-"Para: Jhonatan ❤️"
+"Para: Alguém especial ❤️"
 
-"De: Andressa"
+"De: Com carinho"
 
 Mensagem:
 

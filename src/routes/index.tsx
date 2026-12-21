@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { Heart, MessageCircleHeart } from "lucide-react";
 import { LetterPreview } from "@/components/letter-preview";
-import { DEFAULT_LETTER, LETTER_THEMES, type LetterState } from "@/lib/letter";
+import { DEFAULT_LETTER, LETTER_EXAMPLES } from "@/lib/letter";
+import { SUPPORT_URL } from "@/lib/site-config";
 import { cn } from "@/lib/utils";
 import { SITE_DESCRIPTION, SITE_TITLE, SITE_URL } from "@/lib/site-metadata";
 
@@ -47,71 +49,9 @@ const STEPS = [
   },
 ];
 
-const EXAMPLES: { label: string; letter: LetterState }[] = [
-  {
-    label: "Romântico",
-    letter: {
-      ...DEFAULT_LETTER,
-      themeId: "romantico",
-      accent: "#A94F69",
-      animation: "hearts",
-      to: "Jhonatan",
-      from: "Andressa",
-      message:
-        "Se eu pudesse escolher outra vez, escolheria você em todas as versões possíveis dessa vida.",
-    },
-  },
-  {
-    label: "Minimalista",
-    letter: {
-      ...DEFAULT_LETTER,
-      themeId: "minimalista",
-      accent: "#8A747C",
-      fontId: "sans",
-      align: "center",
-      animation: "soft",
-      to: "Marina",
-      from: "Léo",
-      message: "Obrigado por cada café da manhã silencioso. Eles são o meu lugar favorito.",
-    },
-  },
-  {
-    label: "Estrelas",
-    letter: {
-      ...DEFAULT_LETTER,
-      themeId: "estrelas",
-      accent: "#EFA3B8",
-      fontId: "hand",
-      animation: "stars",
-      to: "Bia",
-      from: "Rafa",
-      message: "Feliz aniversário! Que esse ano tenha o mesmo brilho que você espalha por aí.",
-    },
-  },
-];
-
-const PLANS = [
-  {
-    name: "Gratuito",
-    price: "R$ 0",
-    perks: ["3 temas essenciais", "Até 2 fotos", "Animações básicas", "Compartilhar por link"],
-  },
-  {
-    name: "Premium",
-    price: "R$ 9",
-    highlight: true,
-    perks: [
-      "Todos os temas ✨",
-      "Fotos ilimitadas",
-      "Confetes, corações e estrelas",
-      "Música e envio por e-mail",
-    ],
-  },
-];
-
 function Index() {
   const [example, setExample] = useState(0);
-  const current = EXAMPLES[example]!;
+  const current = LETTER_EXAMPLES[example]!;
 
   return (
     <div>
@@ -131,12 +71,13 @@ function Index() {
               <span className="text-primary">do jeito mais bonito.</span>
             </h1>
             <p className="mt-5 max-w-md text-base text-muted-foreground sm:text-lg">
-              A ForYou transforma suas palavras em uma carta digital com fotos, temas e animações —
-              pronta para emocionar em poucos minutos.
+              Crie e compartilhe cartas digitais gratuitamente, com fotos, temas e animações —
+              prontas para emocionar em poucos minutos.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link
                 to="/criar"
+                search={{ exemplo: undefined }}
                 className="inline-flex items-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-lift transition-all duration-300 hover:-translate-y-0.5"
               >
                 Criar minha carta
@@ -147,6 +88,13 @@ function Index() {
                 className="inline-flex items-center rounded-full border border-border bg-card px-6 py-3 text-sm font-medium shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:border-primary/50 hover:text-primary"
               >
                 Ver exemplos
+              </Link>
+              <Link
+                to="/feedback"
+                className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:text-primary"
+              >
+                <MessageCircleHeart aria-hidden="true" className="size-4" />
+                Enviar feedback
               </Link>
             </div>
             <p className="text-hand mt-6 text-xl text-muted-foreground">
@@ -200,93 +148,38 @@ function Index() {
                 Escolha um estilo e veja como sua carta pode ficar.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {EXAMPLES.map((ex, i) => (
-                <button
-                  key={ex.label}
-                  type="button"
-                  onClick={() => setExample(i)}
-                  className={cn(
-                    "rounded-full px-4 py-2 text-xs font-medium transition-all duration-300",
-                    i === example
-                      ? "bg-primary text-primary-foreground shadow-soft"
-                      : "border border-border bg-card text-muted-foreground hover:text-primary",
-                  )}
-                >
-                  {ex.label}
-                </button>
-              ))}
-            </div>
           </div>
-
-          <div className="mx-auto mt-10 max-w-2xl">
-            <LetterPreview key={current.label} letter={current.letter} />
-          </div>
-
-          <div className="mt-10 grid gap-3 sm:grid-cols-3">
-            {LETTER_THEMES.slice(0, 3).map((theme) => (
-              <div
-                key={theme.id}
-                className="card-lift rounded-2xl border border-border bg-card p-3 shadow-soft"
-              >
-                <span className="block h-20 rounded-xl" style={{ background: theme.paper }} />
-                <p className="mt-2 px-1 text-xs font-medium">{theme.name}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section id="planos" className="scroll-mt-24 border-t border-border/70 py-16 sm:py-20">
-        <div className="mx-auto max-w-4xl px-5">
-          <h2 className="text-serif text-center text-3xl font-semibold sm:text-4xl">
-            Planos simples
-          </h2>
-          <p className="mx-auto mt-2 max-w-md text-center text-sm text-muted-foreground">
-            Comece de graça. Desbloqueie os detalhes especiais quando quiser.
-          </p>
-          <div className="mt-10 grid gap-5 sm:grid-cols-2">
-            {PLANS.map((plan) => (
-              <div
-                key={plan.name}
+          <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            {LETTER_EXAMPLES.map((ex, i) => (
+              <button
+                key={ex.id}
+                type="button"
+                aria-pressed={i === example}
+                onClick={() => setExample(i)}
                 className={cn(
-                  "card-lift rounded-3xl border p-7 shadow-soft",
-                  plan.highlight ? "border-primary bg-blush/30" : "border-border bg-card",
+                  "flex min-h-14 items-center gap-2 rounded-2xl border px-3 py-2 text-left text-xs font-medium transition-all duration-300",
+                  i === example
+                    ? "border-primary bg-primary text-primary-foreground shadow-soft"
+                    : "border-border bg-card text-muted-foreground hover:border-primary/50 hover:text-primary",
                 )}
               >
-                <div className="flex items-center justify-between">
-                  <p className="text-serif text-xl font-semibold">{plan.name}</p>
-                  {plan.highlight && (
-                    <span className="rounded-full bg-primary/12 px-2.5 py-1 text-[10px] font-semibold text-primary">
-                      Mais amado ✨
-                    </span>
-                  )}
-                </div>
-                <p className="mt-3 text-3xl font-semibold">
-                  {plan.price}
-                  <span className="text-sm font-normal text-muted-foreground">/carta</span>
-                </p>
-                <ul className="mt-5 space-y-2 text-sm text-muted-foreground">
-                  {plan.perks.map((perk) => (
-                    <li key={perk} className="flex items-start gap-2">
-                      <span className="text-primary">✓</span>
-                      {perk}
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  to="/criar"
-                  className={cn(
-                    "mt-6 inline-flex w-full items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold transition-all duration-300 hover:-translate-y-0.5",
-                    plan.highlight
-                      ? "bg-primary text-primary-foreground shadow-lift"
-                      : "border border-border bg-card hover:border-primary/50 hover:text-primary",
-                  )}
-                >
-                  Criar carta
-                </Link>
-              </div>
+                <span aria-hidden className="text-base">
+                  {ex.emoji}
+                </span>
+                <span>{ex.label}</span>
+              </button>
             ))}
+          </div>
+
+          <div className="mx-auto mt-8 max-w-2xl">
+            <LetterPreview key={current.id} letter={current.letter} defaultOpen />
+            <Link
+              to="/criar"
+              search={{ exemplo: current.id }}
+              className="mx-auto mt-5 inline-flex w-full items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-lift transition-all duration-300 hover:-translate-y-0.5 sm:w-auto"
+            >
+              Usar como inspiração
+            </Link>
           </div>
         </div>
       </section>
@@ -301,10 +194,66 @@ function Index() {
           </p>
           <Link
             to="/criar"
+            search={{ exemplo: undefined }}
             className="mt-7 inline-flex items-center rounded-full bg-primary px-7 py-3 text-sm font-semibold text-primary-foreground shadow-lift transition-all duration-300 hover:-translate-y-0.5"
           >
             Começar agora 💌
           </Link>
+        </div>
+      </section>
+
+      <section className="border-t border-border/70 py-14 sm:py-18">
+        <div className="mx-auto grid max-w-6xl gap-5 px-5 md:grid-cols-2">
+          <article className="flex h-full flex-col items-start rounded-3xl border border-primary/20 bg-blush/30 p-6 shadow-soft sm:p-8">
+            <span className="grid size-12 place-items-center rounded-2xl bg-card text-primary shadow-soft">
+              <MessageCircleHeart aria-hidden="true" className="size-6" />
+            </span>
+            <h2 className="text-serif mt-4 text-2xl font-semibold sm:text-3xl">
+              Envie seu feedback
+            </h2>
+            <p className="mt-3 flex-1 text-sm leading-7 text-muted-foreground sm:text-base">
+              Tem uma sugestão, encontrou um problema ou quer contar o que achou? Sua opinião ajuda
+              o ForYou a melhorar.
+            </p>
+            <Link
+              to="/feedback"
+              className="mt-6 inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-lift transition-all duration-300 hover:-translate-y-0.5"
+            >
+              <MessageCircleHeart aria-hidden="true" className="size-4" />
+              Enviar feedback
+            </Link>
+          </article>
+
+          <article
+            id="apoie"
+            className="scroll-mt-24 flex h-full flex-col items-start rounded-3xl border border-primary/20 bg-blush/30 p-6 shadow-soft sm:p-8"
+          >
+            <span className="grid size-12 place-items-center rounded-2xl bg-card text-primary shadow-soft">
+              <Heart aria-hidden="true" className="size-6" />
+            </span>
+            <h2 className="text-serif mt-4 text-2xl font-semibold sm:text-3xl">
+              Apoie a desenvolvedora 💗
+            </h2>
+            <p className="mt-3 flex-1 text-sm leading-7 text-muted-foreground sm:text-base">
+              O ForYou nasceu com o propósito de tornar mais fácil demonstrar carinho, mesmo quando
+              não podemos estar presentes. Se você gosta do projeto e deseja ajudar a mantê-lo no
+              ar, sua contribuição voluntária será muito bem-vinda!
+            </p>
+            {SUPPORT_URL ? (
+              <a
+                href={SUPPORT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-6 inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-lift transition-all duration-300 hover:-translate-y-0.5"
+              >
+                Quero apoiar o ForYou
+              </a>
+            ) : (
+              <p className="mt-6 text-sm text-muted-foreground">
+                O link para apoiar será disponibilizado em breve.
+              </p>
+            )}
+          </article>
         </div>
       </section>
     </div>

@@ -11,7 +11,9 @@ export function ThemeSelector({
   return (
     <div className="space-y-7">
       <section>
-        <p className="mb-3 text-xs font-semibold tracking-wide uppercase text-muted-foreground">Tema</p>
+        <p className="mb-3 text-xs font-semibold tracking-wide uppercase text-muted-foreground">
+          Tema
+        </p>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {LETTER_THEMES.map((theme) => {
             const active = theme.id === letter.themeId;
@@ -33,7 +35,6 @@ export function ThemeSelector({
                 />
                 <span className="mt-2 flex items-center justify-between gap-1 px-1 pb-0.5">
                   <span className="truncate text-xs font-medium">{theme.name}</span>
-                  {theme.premium && <span className="shrink-0 text-[9px] text-primary">✨</span>}
                 </span>
                 {active && (
                   <span className="absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-full bg-primary text-[10px] text-primary-foreground">
@@ -47,7 +48,9 @@ export function ThemeSelector({
       </section>
 
       <section>
-        <p className="mb-3 text-xs font-semibold tracking-wide uppercase text-muted-foreground">Cor de destaque</p>
+        <p className="mb-3 text-xs font-semibold tracking-wide uppercase text-muted-foreground">
+          Cor de destaque
+        </p>
         <div className="flex flex-wrap gap-2.5">
           {ACCENT_COLORS.map((color) => (
             <button
@@ -57,7 +60,9 @@ export function ThemeSelector({
               onClick={() => update({ accent: color })}
               className={cn(
                 "h-9 w-9 rounded-full border-2 transition-transform duration-300",
-                letter.accent === color ? "scale-110 border-foreground/40" : "border-transparent hover:scale-105",
+                letter.accent === color
+                  ? "scale-110 border-foreground/40"
+                  : "border-transparent hover:scale-105",
               )}
               style={{ background: color }}
             />
@@ -66,7 +71,9 @@ export function ThemeSelector({
       </section>
 
       <section>
-        <p className="mb-3 text-xs font-semibold tracking-wide uppercase text-muted-foreground">Fonte</p>
+        <p className="mb-3 text-xs font-semibold tracking-wide uppercase text-muted-foreground">
+          Fonte
+        </p>
         <div className="grid grid-cols-3 gap-3">
           {LETTER_FONTS.map((font) => (
             <button
@@ -90,7 +97,9 @@ export function ThemeSelector({
       </section>
 
       <section>
-        <p className="mb-3 text-xs font-semibold tracking-wide uppercase text-muted-foreground">Alinhamento</p>
+        <p className="mb-3 text-xs font-semibold tracking-wide uppercase text-muted-foreground">
+          Alinhamento
+        </p>
         <div className="inline-flex rounded-full border border-border bg-surface-2 p-1">
           {(["left", "center"] as const).map((align) => (
             <button
@@ -99,7 +108,9 @@ export function ThemeSelector({
               onClick={() => update({ align })}
               className={cn(
                 "rounded-full px-4 py-1.5 text-xs font-medium transition-all",
-                letter.align === align ? "bg-card text-primary shadow-soft" : "text-muted-foreground",
+                letter.align === align
+                  ? "bg-card text-primary shadow-soft"
+                  : "text-muted-foreground",
               )}
             >
               {align === "left" ? "À esquerda" : "Centralizado"}

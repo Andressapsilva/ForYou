@@ -1,14 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
+  AlignCenter,
+  AlignLeft,
   ArrowLeft,
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   FileDown,
+  ImagePlus,
   Link2,
   Loader2,
   Mail,
+  Plus,
   Share2,
   Sparkles,
+  Trash2,
+  Type,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -34,11 +42,25 @@ import { ThemeSelector } from "@/components/theme-selector";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { DEFAULT_LETTER, EMOJI_PALETTE, type LetterState } from "@/lib/letter";
+import {
+  createLetterId,
+  createTextBlock,
+  DEFAULT_LETTER,
+  EMOJI_PALETTE,
+  LETTER_EXAMPLES,
+  LETTER_FONTS,
+  normalizeLetterState,
+  type LetterBlock,
+  type LetterState,
+  type TextContentBlock,
+} from "@/lib/letter";
 import { prepareInteractiveShareLink, type ShareLinkResult } from "@/lib/letter-sharing";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/criar")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    exemplo: typeof search["exemplo"] === "string" ? search["exemplo"] : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Criar carta — ForYou" },
@@ -68,14 +90,103 @@ const STEPS = [
 ];
 
 function CriarPage() {
-  const [letter, setLetter] = useState<LetterState>({ ...DEFAULT_LETTER, message: "" });
+  const navigate = useNavigate();
+  const { exemplo } = Route.useSearch();
+  const [letter, setLetter] = useState<LetterState>({ ...DEFAULT_LETTER });
   const [step, setStep] = useState(0);
   const [sent, setSent] = useState(false);
   const [preparing, setPreparing] = useState<"download" | "share" | "link" | null>(null);
   const [linkResult, setLinkResult] = useState<ShareLinkResult | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
+  const [activeTextBlockId, setActiveTextBlockId] = useState("text-default");
+  const [addContentOpen, setAddContentOpen] = useState(false);
 
   const update = (patch: Partial<LetterState>) => setLetter((l) => ({ ...l, ...patch }));
+  const updateTextBlock = (id: string, patch: Partial<TextContentBlock>) => {
+    setLetter((current) => {
+      const blocks = current.blocks.map((block) =>
+        block.type === "text" && block.id === id ? { ...block, ...patch } : block,
+      );
+      return {
+        ...current,
+        blocks,
+        message:
+          blocks.find((block): block is TextContentBlock => block.type === "text")?.text ?? "",
+      };
+    });
+  };
+  const updatePhotos = (photos: LetterState["photos"]) => {
+    setLetter((current) => {
+      const photoIds = new Set(photos.map((photo) => photo.id));
+      const blocks = current.blocks.filter(
+        (block) => block.type !== "photo" || photoIds.has(block.photoId),
+      );
+      const referencedIds = new Set(
+        blocks.flatMap((block) => (block.type === "photo" ? [block.photoId] : [])),
+      );
+      for (const photo of photos) {
+        if (!referencedIds.has(photo.id)) {
+          blocks.push({ id: createLetterId("photo-block"), type: "photo", photoId: photo.id });
+        }
+      }
+      if (!blocks.some((block) => block.type === "text")) blocks.unshift(createTextBlock(""));
+      return {
+        ...current,
+        photos,
+        blocks,
+        message:
+          blocks.find((block): block is TextContentBlock => block.type === "text")?.text ?? "",
+      };
+    });
+  };
+  const moveBlock = (id: string, offset: -1 | 1) => {
+    setLetter((current) => {
+      const index = current.blocks.findIndex((block) => block.id === id);
+      const target = index + offset;
+      if (index < 0 || target < 0 || target >= current.blocks.length) return current;
+      const blocks = [...current.blocks];
+      [blocks[index], blocks[target]] = [blocks[target]!, blocks[index]!];
+      return {
+        ...current,
+        blocks,
+        message:
+          blocks.find((block): block is TextContentBlock => block.type === "text")?.text ?? "",
+      };
+    });
+  };
+  const removeBlock = (id: string) => {
+    setLetter((current) => {
+      if (current.blocks.length <= 1) return current;
+      const removed = current.blocks.find((block) => block.id === id);
+      let blocks = current.blocks.filter((block) => block.id !== id);
+      if (!blocks.some((block) => block.type === "text")) blocks = [createTextBlock(""), ...blocks];
+      const photos =
+        removed?.type === "photo"
+          ? current.photos.filter((photo) => photo.id !== removed.photoId)
+          : current.photos;
+      return {
+        ...current,
+        blocks,
+        photos,
+        message:
+          blocks.find((block): block is TextContentBlock => block.type === "text")?.text ?? "",
+      };
+    });
+  };
+  const addTextBlock = () => {
+    const block = createTextBlock("");
+    setLetter((current) => ({ ...current, blocks: [...current.blocks, block] }));
+    setActiveTextBlockId(block.id);
+    setAddContentOpen(false);
+  };
+  const addEmoji = (emoji: string) => {
+    const target =
+      letter.blocks.find(
+        (block): block is TextContentBlock =>
+          block.type === "text" && block.id === activeTextBlockId,
+      ) ?? letter.blocks.find((block): block is TextContentBlock => block.type === "text");
+    if (target) updateTextBlock(target.id, { text: `${target.text}${emoji}` });
+  };
 
   useEffect(() => {
     if (!sent) {
@@ -101,19 +212,37 @@ function CriarPage() {
   // Persiste o progresso na sessão para que um recarregamento da página não perca a carta.
   const restored = useRef(false);
   useEffect(() => {
+    if (restored.current) return;
+
+    const selectedExample = LETTER_EXAMPLES.find((item) => item.id === exemplo);
+    if (selectedExample) {
+      setLetter(normalizeLetterState(selectedExample.letter));
+      setStep(0);
+      setSent(false);
+      restored.current = true;
+      void navigate({ to: "/criar", search: { exemplo: undefined }, replace: true });
+      return;
+    }
+
     try {
       const raw = sessionStorage.getItem(DRAFT_KEY);
       if (raw) {
-        const draft = JSON.parse(raw) as { letter: LetterState; step: number; sent: boolean };
-        setLetter(draft.letter);
-        setStep(draft.step);
-        setSent(draft.sent);
+        const draft = JSON.parse(raw) as { letter?: unknown; step?: unknown; sent?: unknown };
+        const restoredLetter = normalizeLetterState(draft.letter);
+        setLetter(restoredLetter);
+        setActiveTextBlockId(
+          restoredLetter.blocks.find((block) => block.type === "text")?.id ?? "text-default",
+        );
+        setStep(
+          typeof draft.step === "number" ? Math.min(STEPS.length - 1, Math.max(0, draft.step)) : 0,
+        );
+        setSent(draft.sent === true);
       }
     } catch {
       // rascunho inválido: ignora
     }
     restored.current = true;
-  }, []);
+  }, [exemplo, navigate]);
   useEffect(() => {
     if (!restored.current) return;
     try {
@@ -125,7 +254,8 @@ function CriarPage() {
 
   const handleNewLetter = () => {
     pdfCache.current = null;
-    setLetter({ ...DEFAULT_LETTER, message: "" });
+    setLetter({ ...DEFAULT_LETTER });
+    setActiveTextBlockId("text-default");
     setStep(0);
     setSent(false);
     try {
@@ -503,56 +633,89 @@ function CriarPage() {
                   </label>
                 </div>
 
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                    Mensagem
-                  </span>
-                  <Textarea
-                    value={letter.message}
-                    rows={9}
-                    placeholder="Escreva com calma. As melhores cartas começam por um detalhe pequeno..."
-                    onChange={(e) => update({ message: e.target.value })}
-                    className="paper-lines resize-none leading-7"
-                  />
-                </label>
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-sm font-semibold">Conteúdo da carta</h2>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Organize textos e fotografias na ordem que preferir.
+                      </p>
+                    </div>
+                  </div>
 
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {EMOJI_PALETTE.map((emoji) => (
-                    <button
-                      key={emoji}
-                      type="button"
-                      onClick={() => update({ message: `${letter.message}${emoji}` })}
-                      className="grid h-9 w-9 place-items-center rounded-xl bg-surface-2 text-base transition-transform hover:-translate-y-0.5"
-                    >
-                      {emoji}
-                    </button>
+                  {letter.blocks.map((block, index) => (
+                    <ContentBlockEditor
+                      key={block.id}
+                      block={block}
+                      index={index}
+                      total={letter.blocks.length}
+                      letter={letter}
+                      onMove={moveBlock}
+                      onRemove={removeBlock}
+                      onUpdateText={updateTextBlock}
+                      onEditPhoto={() => setStep(1)}
+                      onFocusText={setActiveTextBlockId}
+                    />
                   ))}
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-muted-foreground">Alinhamento:</span>
-                  {(["left", "center"] as const).map((align) => (
-                    <button
-                      key={align}
+                  <div className="space-y-2">
+                    <Button
                       type="button"
-                      onClick={() => update({ align })}
-                      className={cn(
-                        "rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
-                        letter.align === align
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-surface-2 text-muted-foreground hover:text-primary",
-                      )}
+                      variant="outline"
+                      className="rounded-full"
+                      aria-expanded={addContentOpen}
+                      onClick={() => setAddContentOpen((open) => !open)}
                     >
-                      {align === "left" ? "Esquerda" : "Centro"}
-                    </button>
-                  ))}
+                      <Plus className="mr-2 h-4 w-4" /> Adicionar conteúdo
+                    </Button>
+                    {addContentOpen && (
+                      <div
+                        className="flex flex-wrap gap-2"
+                        role="group"
+                        aria-label="Tipo de conteúdo"
+                      >
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="rounded-full"
+                          onClick={addTextBlock}
+                        >
+                          <Type className="mr-2 h-4 w-4" /> Texto
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="rounded-full"
+                          onClick={() => {
+                            setAddContentOpen(false);
+                            setStep(1);
+                          }}
+                        >
+                          <ImagePlus className="mr-2 h-4 w-4" /> Fotografia
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 border-t border-border pt-4">
+                    <span className="mr-1 text-xs text-muted-foreground">Emojis:</span>
+                    {EMOJI_PALETTE.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => addEmoji(emoji)}
+                        className="grid h-9 w-9 place-items-center rounded-xl bg-surface-2 text-base transition-transform hover:-translate-y-0.5"
+                        aria-label={`Inserir emoji ${emoji}`}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
 
-            {step === 1 && (
-              <PhotoUploader photos={letter.photos} onChange={(photos) => update({ photos })} />
-            )}
+            {step === 1 && <PhotoUploader photos={letter.photos} onChange={updatePhotos} />}
 
             {step === 2 && <ThemeSelector letter={letter} update={update} />}
 
@@ -582,14 +745,21 @@ function CriarPage() {
             )}
 
             <div className="mt-7 flex items-center justify-between gap-3 border-t border-border pt-5">
-              <Button
-                variant="ghost"
-                className="rounded-full"
-                disabled={step === 0}
-                onClick={() => setStep((s) => Math.max(0, s - 1))}
-              >
-                <ArrowLeft className="mr-1 h-4 w-4" /> Voltar
-              </Button>
+              {step === 0 ? (
+                <Button asChild variant="ghost" className="rounded-full">
+                  <Link to="/">
+                    <ArrowLeft className="mr-1 h-4 w-4" /> Voltar
+                  </Link>
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  className="rounded-full"
+                  onClick={() => setStep((currentStep) => currentStep - 1)}
+                >
+                  <ArrowLeft className="mr-1 h-4 w-4" /> Voltar
+                </Button>
+              )}
               <Button
                 className="rounded-full"
                 disabled={step === STEPS.length - 1}
@@ -611,5 +781,183 @@ function CriarPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+function ContentBlockEditor({
+  block,
+  index,
+  total,
+  letter,
+  onMove,
+  onRemove,
+  onUpdateText,
+  onEditPhoto,
+  onFocusText,
+}: {
+  block: LetterBlock;
+  index: number;
+  total: number;
+  letter: LetterState;
+  onMove: (id: string, offset: -1 | 1) => void;
+  onRemove: (id: string) => void;
+  onUpdateText: (id: string, patch: Partial<TextContentBlock>) => void;
+  onEditPhoto: () => void;
+  onFocusText: (id: string) => void;
+}) {
+  const photo =
+    block.type === "photo" ? letter.photos.find((item) => item.id === block.photoId) : null;
+
+  return (
+    <section className="rounded-2xl border border-border bg-surface-2/30 p-4">
+      <header className="mb-3 flex items-center justify-between gap-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {block.type === "text" ? "Bloco de texto" : "Fotografia"}
+        </p>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Mover conteúdo para cima"
+            disabled={index === 0}
+            onClick={() => onMove(block.id, -1)}
+            className="rounded-md p-1.5 text-muted-foreground hover:bg-card hover:text-primary disabled:opacity-40"
+          >
+            <ArrowUp className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Mover conteúdo para baixo"
+            disabled={index === total - 1}
+            onClick={() => onMove(block.id, 1)}
+            className="rounded-md p-1.5 text-muted-foreground hover:bg-card hover:text-primary disabled:opacity-40"
+          >
+            <ArrowDown className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Remover conteúdo"
+            disabled={total <= 1}
+            onClick={() => onRemove(block.id)}
+            className="rounded-md p-1.5 text-muted-foreground hover:bg-card hover:text-destructive disabled:opacity-40"
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </div>
+      </header>
+
+      {block.type === "text" ? (
+        <div className="space-y-3">
+          <label className="block space-y-1.5">
+            <span className="sr-only">Texto da carta</span>
+            <Textarea
+              value={block.text}
+              rows={4}
+              placeholder="Escreva sua mensagem com carinho..."
+              onFocus={() => onFocusText(block.id)}
+              onChange={(event) => onUpdateText(block.id, { text: event.target.value })}
+              className="paper-lines resize-y leading-7"
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted-foreground">Alinhamento:</span>
+            {(["left", "center"] as const).map((align) => (
+              <button
+                key={align}
+                type="button"
+                aria-label={align === "left" ? "Alinhar à esquerda" : "Centralizar texto"}
+                aria-pressed={block.align === align}
+                onClick={() => onUpdateText(block.id, { align })}
+                className={cn(
+                  "rounded-full p-2 transition-colors",
+                  block.align === align
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-card text-muted-foreground hover:text-primary",
+                )}
+              >
+                {align === "left" ? (
+                  <AlignLeft className="h-4 w-4" />
+                ) : (
+                  <AlignCenter className="h-4 w-4" />
+                )}
+              </button>
+            ))}
+            <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+              Fonte
+              <select
+                value={block.fontId}
+                onChange={(event) => onUpdateText(block.id, { fontId: event.target.value })}
+                className="rounded-lg border border-border bg-card px-2 py-1.5 text-foreground"
+              >
+                {LETTER_FONTS.map((font) => (
+                  <option key={font.id} value={font.id}>
+                    {font.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-center">
+            <label className="flex items-center gap-3 text-xs text-muted-foreground">
+              Tamanho
+              <input
+                type="range"
+                min="12"
+                max="30"
+                value={block.fontSize}
+                onChange={(event) =>
+                  onUpdateText(block.id, { fontSize: Number(event.target.value) })
+                }
+                className="min-w-0 flex-1 accent-primary"
+              />
+              <span className="w-8 text-right">{block.fontSize}px</span>
+            </label>
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              Cor
+              <input
+                type="color"
+                value={block.color === "theme" ? letter.accent : block.color}
+                onChange={(event) => onUpdateText(block.id, { color: event.target.value })}
+                aria-label="Cor do texto"
+                className="h-8 w-10 cursor-pointer rounded border-0 bg-transparent p-0"
+              />
+              {block.color !== "theme" && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateText(block.id, { color: "theme" })}
+                  className="underline underline-offset-2 hover:text-primary"
+                >
+                  Tema
+                </button>
+              )}
+            </label>
+          </div>
+        </div>
+      ) : photo ? (
+        <div className="flex items-center gap-3">
+          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-card">
+            <img
+              src={photo.src}
+              alt={photo.caption || "Fotografia da carta"}
+              className="h-full w-full object-cover"
+              style={{
+                transform: `translate(${photo.crop.x}%, ${photo.crop.y}%) scale(${photo.crop.zoom}) rotate(${photo.crop.rotation}deg)`,
+              }}
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">{photo.caption || "Sem legenda"}</p>
+            <button
+              type="button"
+              onClick={onEditPhoto}
+              className="mt-1 text-xs text-primary underline-offset-2 hover:underline"
+            >
+              Ajustar fotografia ou legenda
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">Fotografia não encontrada.</p>
+      )}
+    </section>
   );
 }

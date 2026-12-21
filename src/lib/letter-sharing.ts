@@ -1,32 +1,38 @@
 import {
   ACCENT_COLORS,
   ANIMATIONS,
+  createPhotoBlock,
+  createTextBlock,
+  DEFAULT_PHOTO_CROP,
   LETTER_FONTS,
   LETTER_THEMES,
+  type LetterBlock,
   type AnimationId,
   type LetterState,
   type Photo,
+  type TextContentBlock,
 } from "./letter.ts";
 import { strFromU8, strToU8, Unzlib, zlibSync } from "fflate";
 
-export const MAX_PHOTOS_PER_LETTER = 3;
-export const MAX_PHOTO_BYTES = 500_000;
-export const MAX_TOTAL_PHOTO_BYTES = 1_000_000;
+export const MAX_PHOTOS_PER_LETTER = 5;
+export const MAX_PHOTO_BYTES = 40_000;
+export const MAX_TOTAL_PHOTO_BYTES = 110_000;
 export const MAX_PHOTO_DIMENSION = 1_200;
 export const MAX_SHARE_URL_LENGTH = 220_000;
 export const MAX_DECOMPRESSED_BYTES = 1_500_000;
+export const MAX_CONTENT_BLOCKS = 40;
+export const MAX_TEXT_BLOCK_LENGTH = 20_000;
 const MAX_LEGACY_URL_LENGTH = 1_500_000;
-const FORMAT_VERSION = 1;
+const FORMAT_VERSION = 2;
 
 const IMAGE_QUALITIES = [0.86, 0.72, 0.58, 0.44, 0.3];
 const IMAGE_MIME_TYPES = ["image/webp", "image/jpeg"] as const;
 
 export type PhotoOmissionReason = "compression" | "photo-limits" | "url-limit";
 
-type SharedLetterV1 = Omit<LetterState, "photos"> & {
-  version: 1;
-  photos: { src: string; caption: string }[];
-};
+type SharedLetterV2 = Omit<LetterState, "message"> & { version: 2 };
+
+type SharedFormat = "legacy" | "v1" | "v2";
 
 export type ShareLinkResult =
   | {
@@ -110,12 +116,16 @@ export async function prepareInteractiveShareLink(
 
   const compressedPhotos: Photo[] = [];
   let totalBytes = 0;
+  const perPhotoBudget = Math.min(
+    MAX_PHOTO_BYTES,
+    Math.floor(MAX_TOTAL_PHOTO_BYTES / letter.photos.length),
+  );
 
   try {
     for (const photo of letter.photos) {
-      const compressed = await compressPhotoForSharing(photo);
+      const compressed = await compressPhotoForSharing(photo, perPhotoBudget);
       totalBytes += compressed.bytes;
-      if (compressed.bytes > MAX_PHOTO_BYTES || totalBytes > MAX_TOTAL_PHOTO_BYTES) {
+      if (compressed.bytes > perPhotoBudget || totalBytes > MAX_TOTAL_PHOTO_BYTES) {
         return buildInteractiveShareLink(letter, origin, [], "photo-limits");
       }
       compressedPhotos.push(compressed.photo);
@@ -139,12 +149,14 @@ export function parseSharedLetterHash(hash: string, urlLength: number): LetterSt
   }
 
   let parsed: unknown;
+  let format: SharedFormat = "legacy";
   try {
     if (legacy) {
       parsed = JSON.parse(decodeURIComponent(fragment));
     } else {
       const params = new URLSearchParams(fragment);
-      if (params.get("v") !== String(FORMAT_VERSION)) {
+      const version = params.get("v");
+      if (version !== "1" && version !== String(FORMAT_VERSION)) {
         throw new Error("Versão de carta não suportada.");
       }
       if (params.size !== 2 || !params.get("data")) {
@@ -152,16 +164,17 @@ export function parseSharedLetterHash(hash: string, urlLength: number): LetterSt
       }
       const data = decodeBase64Url(params.get("data")!);
       parsed = JSON.parse(strFromU8(decompressBounded(data)));
-      if (!isRecord(parsed) || parsed["version"] !== FORMAT_VERSION) {
+      if (!isRecord(parsed) || parsed["version"] !== Number(version)) {
         throw new Error("Versão de carta não suportada.");
       }
+      format = version === "1" ? "v1" : "v2";
     }
   } catch (error) {
     if (error instanceof Error && error.message === "Versão de carta não suportada.") throw error;
     throw new Error("O link está incompleto, corrompido ou excede o limite permitido.");
   }
 
-  const letter = parseLetterPayload(parsed, legacy);
+  const letter = parseLetterPayload(parsed, format);
   if (!letter) {
     throw new Error("Os dados da carta são inválidos ou excedem os limites.");
   }
@@ -171,17 +184,41 @@ export function parseSharedLetterHash(hash: string, urlLength: number): LetterSt
 
 function serializeLetterUrl(letter: LetterState, origin: string, photos: Photo[]): string | null {
   const baseUrl = new URL("/carta", origin).toString();
-  const payload: SharedLetterV1 = {
+  const includedPhotoIds = new Set(photos.map((photo) => photo.id));
+  const blocks = letter.blocks.filter(
+    (block) => block.type === "text" || includedPhotoIds.has(block.photoId),
+  );
+  const textBlocks = blocks.filter((block): block is TextContentBlock => block.type === "text");
+  const onlyTextBlock = textBlocks.length === 1 ? textBlocks[0] : undefined;
+  if (onlyTextBlock && onlyTextBlock.text !== letter.message) {
+    const targetId = onlyTextBlock.id;
+    const index = blocks.findIndex((block) => block.id === targetId);
+    if (index >= 0) blocks.splice(index, 1, { ...onlyTextBlock, text: letter.message });
+  }
+  if (blocks.length === 0) blocks.push(createTextBlock(""));
+  const referencedPhotoIds = new Set(
+    blocks.flatMap((block) => (block.type === "photo" ? [block.photoId] : [])),
+  );
+  for (const photo of photos) {
+    if (!referencedPhotoIds.has(photo.id)) blocks.push(createPhotoBlock(photo.id));
+  }
+  if (
+    blocks.length > MAX_CONTENT_BLOCKS ||
+    blocks.some((block) => block.type === "text" && block.text.length > MAX_TEXT_BLOCK_LENGTH)
+  ) {
+    return null;
+  }
+  const payload: SharedLetterV2 = {
     version: FORMAT_VERSION,
     from: letter.from,
     to: letter.to,
-    message: letter.message,
+    blocks,
+    photos,
     themeId: letter.themeId,
     accent: letter.accent,
     fontId: letter.fontId,
     align: letter.align,
     animation: letter.animation,
-    photos: photos.map(({ src, caption }) => ({ src, caption })),
   };
   const json = strToU8(JSON.stringify(payload));
   if (json.length > MAX_DECOMPRESSED_BYTES) return null;
@@ -282,7 +319,10 @@ export async function validateSharedPhotoDimensions(letter: LetterState): Promis
   }
 }
 
-async function compressPhotoForSharing(photo: Photo): Promise<{ photo: Photo; bytes: number }> {
+async function compressPhotoForSharing(
+  photo: Photo,
+  maxBytes: number,
+): Promise<{ photo: Photo; bytes: number }> {
   const image = await loadImage(photo.src);
   const initialDimensions = getPhotoDimensions(image.naturalWidth, image.naturalHeight);
 
@@ -303,7 +343,7 @@ async function compressPhotoForSharing(photo: Photo): Promise<{ photo: Photo; by
         const blob = await canvasToBlob(canvas, mimeType, quality);
         if (!blob) continue;
         if (blob.type !== mimeType) break;
-        if (blob.size <= MAX_PHOTO_BYTES) {
+        if (blob.size <= maxBytes) {
           return {
             photo: { ...photo, src: await blobToDataUrl(blob) },
             bytes: blob.size,
@@ -363,8 +403,11 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-function parseLetterPayload(payload: unknown, legacy: boolean): LetterState | null {
+function parseLetterPayload(payload: unknown, format: SharedFormat): LetterState | null {
   if (!isRecord(payload)) return null;
+  if (format === "v2") return parseVersion2Letter(payload);
+
+  const legacy = format === "legacy";
   if (
     typeof payload["from"] !== "string" ||
     typeof payload["to"] !== "string" ||
@@ -387,6 +430,7 @@ function parseLetterPayload(payload: unknown, legacy: boolean): LetterState | nu
     if (
       !isRecord(entry) ||
       (legacy && typeof entry["id"] !== "string") ||
+      (typeof entry["id"] !== "undefined" && typeof entry["id"] !== "string") ||
       typeof entry["caption"] !== "string" ||
       typeof entry["src"] !== "string"
     ) {
@@ -396,22 +440,186 @@ function parseLetterPayload(payload: unknown, legacy: boolean): LetterState | nu
       id: legacy && typeof entry["id"] === "string" ? entry["id"] : String(index),
       caption: entry["caption"],
       src: entry["src"],
+      crop: DEFAULT_PHOTO_CROP,
     });
   }
 
   if (!photosFitShareLimits(photos)) return null;
 
+  const message = payload["message"];
+  const align = payload["align"];
+  const fontId = payload["fontId"];
+  const blocks: LetterBlock[] = [
+    createTextBlock(message, {
+      id: "legacy-message",
+      align,
+      fontId,
+    }),
+    ...photos.map((photo) => createPhotoBlock(photo.id)),
+  ];
+
   return {
     from: payload["from"],
     to: payload["to"],
-    message: payload["message"],
+    message,
+    blocks,
     themeId: payload["themeId"],
     accent: payload["accent"],
-    fontId: payload["fontId"],
-    align: payload["align"],
+    fontId,
+    align,
     animation: payload["animation"],
     photos,
   };
+}
+
+function parseVersion2Letter(payload: Record<string, unknown>): LetterState | null {
+  if (
+    payload["version"] !== FORMAT_VERSION ||
+    !isValidLetterSettings(payload) ||
+    !Array.isArray(payload["photos"]) ||
+    !Array.isArray(payload["blocks"]) ||
+    payload["photos"].length > MAX_PHOTOS_PER_LETTER ||
+    payload["blocks"].length === 0 ||
+    payload["blocks"].length > MAX_CONTENT_BLOCKS
+  ) {
+    return null;
+  }
+
+  const photos: Photo[] = [];
+  const photoIds = new Set<string>();
+  for (const entry of payload["photos"]) {
+    const photo = parseVersion2Photo(entry);
+    if (!photo || photoIds.has(photo.id)) return null;
+    photoIds.add(photo.id);
+    photos.push(photo);
+  }
+  if (!photosFitShareLimits(photos)) return null;
+
+  const blocks: LetterBlock[] = [];
+  const blockIds = new Set<string>();
+  const referencedPhotoIds = new Set<string>();
+
+  for (const entry of payload["blocks"]) {
+    const block = parseVersion2Block(entry, photoIds);
+    if (!block || blockIds.has(block.id)) return null;
+    if (block.type === "photo") {
+      if (referencedPhotoIds.has(block.photoId)) return null;
+      referencedPhotoIds.add(block.photoId);
+    }
+    blockIds.add(block.id);
+    blocks.push(block);
+  }
+
+  if (referencedPhotoIds.size !== photos.length) return null;
+  const message =
+    blocks.find((block): block is TextContentBlock => block.type === "text")?.text ?? "";
+
+  return {
+    from: payload["from"] as string,
+    to: payload["to"] as string,
+    message,
+    blocks,
+    photos,
+    themeId: payload["themeId"] as string,
+    accent: payload["accent"] as string,
+    fontId: payload["fontId"] as string,
+    align: payload["align"] as "left" | "center",
+    animation: payload["animation"] as AnimationId,
+  };
+}
+
+function isValidLetterSettings(payload: Record<string, unknown>): boolean {
+  return (
+    typeof payload["from"] === "string" &&
+    typeof payload["to"] === "string" &&
+    typeof payload["themeId"] === "string" &&
+    typeof payload["accent"] === "string" &&
+    typeof payload["fontId"] === "string" &&
+    (payload["align"] === "left" || payload["align"] === "center") &&
+    isAnimationId(payload["animation"]) &&
+    LETTER_THEMES.some((theme) => theme.id === payload["themeId"]) &&
+    ACCENT_COLORS.some((color) => color === payload["accent"]) &&
+    LETTER_FONTS.some((font) => font.id === payload["fontId"])
+  );
+}
+
+function parseVersion2Photo(value: unknown): Photo | null {
+  if (!isRecord(value)) return null;
+  const crop = value["crop"];
+  const cropX = isRecord(crop) ? crop["x"] : undefined;
+  const cropY = isRecord(crop) ? crop["y"] : undefined;
+  const zoom = isRecord(crop) ? crop["zoom"] : undefined;
+  const rotation = isRecord(crop) ? crop["rotation"] : undefined;
+  if (
+    typeof value["id"] !== "string" ||
+    value["id"].length === 0 ||
+    typeof value["src"] !== "string" ||
+    typeof value["caption"] !== "string" ||
+    !isRecord(crop) ||
+    !isFiniteInRange(cropX, -100, 100) ||
+    !isFiniteInRange(cropY, -100, 100) ||
+    !isFiniteInRange(zoom, 1, 3) ||
+    typeof rotation !== "number" ||
+    ![0, 90, 180, 270].includes(rotation)
+  ) {
+    return null;
+  }
+
+  const offsetLimit = Math.max(0, (zoom - 1) * 50);
+  if (Math.abs(cropX) > offsetLimit || Math.abs(cropY) > offsetLimit) return null;
+
+  return {
+    id: value["id"],
+    src: value["src"],
+    caption: value["caption"],
+    crop: {
+      x: cropX,
+      y: cropY,
+      zoom,
+      rotation,
+    },
+  };
+}
+
+function parseVersion2Block(value: unknown, photoIds: Set<string>): LetterBlock | null {
+  if (!isRecord(value) || typeof value["id"] !== "string" || value["id"].length === 0) {
+    return null;
+  }
+
+  if (value["type"] === "photo") {
+    if (typeof value["photoId"] !== "string" || !photoIds.has(value["photoId"])) return null;
+    return { id: value["id"], type: "photo", photoId: value["photoId"] };
+  }
+
+  if (
+    value["type"] !== "text" ||
+    typeof value["text"] !== "string" ||
+    value["text"].length > MAX_TEXT_BLOCK_LENGTH ||
+    (value["align"] !== "left" && value["align"] !== "center") ||
+    typeof value["fontId"] !== "string" ||
+    !LETTER_FONTS.some((font) => font.id === value["fontId"]) ||
+    !isFiniteInRange(value["fontSize"], 8, 30) ||
+    !(
+      value["color"] === "theme" ||
+      (typeof value["color"] === "string" && /^#[\da-f]{6}$/i.test(value["color"]))
+    )
+  ) {
+    return null;
+  }
+
+  return {
+    id: value["id"],
+    type: "text",
+    text: value["text"],
+    align: value["align"],
+    fontId: value["fontId"],
+    fontSize: value["fontSize"],
+    color: value["color"],
+  };
+}
+
+function isFiniteInRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
 }
 
 function isAnimationId(value: unknown): value is AnimationId {

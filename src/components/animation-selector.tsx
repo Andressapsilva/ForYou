@@ -26,14 +26,7 @@ export function AnimationSelector({
               {anim.emoji}
             </span>
             <span className="min-w-0">
-              <span className="flex items-center gap-2">
-                <span className="truncate text-sm font-semibold">{anim.name}</span>
-                {anim.premium && (
-                  <span className="shrink-0 rounded-full bg-primary/12 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                    Premium ✨
-                  </span>
-                )}
-              </span>
+              <span className="truncate text-sm font-semibold">{anim.name}</span>
               <span className="mt-0.5 block text-xs text-muted-foreground">{anim.description}</span>
             </span>
           </button>
