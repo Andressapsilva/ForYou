@@ -79,7 +79,4 @@ npm run build     # Gera o build de produção
 npm run preview   # Inicia o preview do build de produção
 ```
 
-## Lovable
 
-Este projeto foi criado com [Lovable](https://lovable.dev) e pode ser desenvolvido também no
-[editor Lovable](https://lovable.dev/projects/4452c91a-d327-4b97-a1e6-a75b69415245).
